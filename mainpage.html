@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>チャット入室ページ</title>
+  <style>
+    body { font-family: sans-serif; padding: 2rem; }
+    input, button { padding: 0.5rem; margin: 0.5rem 0; width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>チャットへようこそ</h1>
+  <p>表示名（Trip入り）を入力してください。$のあとはﾄﾘｯﾌﾟ</p>
+  <input id="trip" placeholder="表示名を入力 例:匿名太郎 $tarotokumei" />
+  <button id="joinBtn">入室する</button>
+
+  <script>
+    
+    // Acount_IDの初期化
+    function setCookie(name, value, days) {
+      const d = new Date();
+      d.setTime(d.getTime() + (days*24*60*60*1000));
+      document.cookie = name + "=" + encodeURIComponent(value) + ";expires=" + d.toUTCString() + ";path=/";
+    }
+
+    function getCookie(name) {
+      const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+      return match ? decodeURIComponent(match[2]) : null;
+    }
+
+    async function initAccount() {
+      if (!getCookie("Acount_ID")) {
+        const res = await fetch("/api/init");
+        const data = await res.json();
+        if (data.ok) {
+          setCookie("Acount_ID", data.account_id, 30);
+          localStorage.setItem("Acount_ID", data.account_id);
+        }
+      }
+    }
+
+    document.getElementById("joinBtn").onclick = async () => {
+      const trip = document.getElementById("trip").value.trim();
+      if (!trip) {
+        alert("NAMEを入力してください");
+        return;
+      }
+      setCookie("Trip", trip, 7);
+      localStorage.setItem("Trip", trip);
+
+      await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trip })
+      });
+
+      location.href = "/ch";
+    };
+
+    initAccount();
+    // 自動リダイレクト（ログイン済みなら）
+function getCookie(name) {
+  const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+  return match ? decodeURIComponent(match[2]) : null;
+}
+
+const account_id = getCookie("trip");
+if (account_id && account_id !== "0") {
+  // すでにログイン済み → チャット画面へ移動
+  location.href("/ch")
+}
+
+  </script>
+</body>
+</html>

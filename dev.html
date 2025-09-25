@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>管理ページ</title>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 16px; }
+    h1, h2 { margin: 0 0 12px; }
+    .sec { border: 1px solid #ccc; padding: 12px; margin-bottom: 16px; border-radius: 6px; }
+    input, select, button { padding: 8px; margin: 4px 8px 4px 0; }
+    table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+    th, td { border: 1px solid #ddd; padding: 6px; font-size: 14px; }
+    th { background: #f7f7f7; position: sticky; top: 0; }
+    .actions button { margin-right: 6px; }
+    .flex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .small { font-size: 12px; color: #666; }
+    #notifications { white-space: pre-wrap; background: #fafafa; border: 1px solid #ddd; padding: 8px; height: 160px; overflow: auto; }
+    #postTableWrap { max-height: 50vh; overflow: auto; border: 1px solid #ddd; }
+  </style>
+</head>
+<body>
+  <h1>管理ページ</h1>
+  <div class="small">Acount_IDでキック/バンを管理。Tripは表示用。IPも収集・表示します。</div>
+
+  <div class="sec">
+    <h2>通知</h2>
+    <div class="flex">
+      <button id="nfRefresh">更新</button>
+      <button id="nfAutoToggle">自動更新オン</button>
+    </div>
+    <div id="notifications">(読み込み中...)</div>
+  </div>
+
+  <div class="sec">
+    <h2>ユーザー管理（Acount_ID）</h2>
+    <div class="flex">
+      <input id="aid" class="mono" placeholder="Acount_ID" style="min-width: 280px;">
+      <select id="kickPreset">
+        <option value="60">Kick 1分</option>
+        <option value="600">Kick 10分</option>
+        <option value="3600">Kick 1時間</option>
+      </select>
+      <button id="kickBtn">Kick</button>
+      <button id="unkickBtn">Unkick</button>
+      <button id="banBtn">Ban</button>
+      <button id="unbanBtn">Unban</button>
+    </div>
+    <div class="small">Kickは一定時間投稿不可。Banは恒久的に投稿不可。</div>
+  </div>
+
+  <div class="sec">
+    <h2>IP管理</h2>
+    <div class="flex">
+      <input id="ip" class="mono" placeholder="IPアドレス (例: 203.0.113.5)">
+      <button id="ipbanBtn">IP Ban</button>
+      <button id="unipbanBtn">IP Unban</button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2>投稿一覧</h2>
+    <div class="flex">
+      <button id="postsRefresh">更新</button>
+      <label class="small">最新100件を表示</label>
+      <input id="search" placeholder="検索（Trip/内容/Acount_ID/IP）" style="min-width: 280px;">
+      <button id="clearSearch">検索クリア</button>
+    </div>
+    <div id="postTableWrap">
+      <table id="postTable">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Acount_ID</th>
+            <th>Trip</th>
+            <th>内容</th>
+            <th>IP</th>
+            <th>時刻</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // 通知
+    let nfAuto = false;
+    let nfTimer = null;
+
+    async function loadNotifications() {
+      const r = await fetch("/api/Dev-NF");
+      const d = await r.json();
+      const box = document.getElementById("notifications");
+      box.textContent = (d.notifications || []).join("\n");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function toggleNFAuto() {
+      nfAuto = !nfAuto;
+      document.getElementById("nfAutoToggle").textContent = nfAuto ? "自動更新オフ" : "自動更新オン";
+      if (nfAuto) {
+        nfTimer = setInterval(loadNotifications, 2000);
+      } else {
+        clearInterval(nfTimer);
+        nfTimer = null;
+      }
+    }
+
+    document.getElementById("nfRefresh").onclick = loadNotifications;
+    document.getElementById("nfAutoToggle").onclick = toggleNFAuto;
+    loadNotifications();
+
+    // ユーザー管理
+    async function postAPI(url, body) {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {})
+      });
+      const d = await r.json();
+      if (!d.ok) alert(d.error || "エラー");
+      else alert("成功");
+    }
+
+    document.getElementById("kickBtn").onclick = () => {
+      const account_id = document.getElementById("aid").value.trim();
+      const duration = parseInt(document.getElementById("kickPreset").value);
+      if (!account_id) return alert("Acount_IDを入力してください");
+      postAPI("/api/kick", { account_id, duration });
+    };
+
+    document.getElementById("unkickBtn").onclick = () => {
+      const account_id = document.getElementById("aid").value.trim();
+      if (!account_id) return alert("Acount_IDを入力してください");
+      postAPI("/api/unkick", { account_id });
+    };
+
+    document.getElementById("banBtn").onclick = () => {
+      const account_id = document.getElementById("aid").value.trim();
+      if (!account_id) return alert("Acount_IDを入力してください");
+      postAPI("/api/ban", { account_id });
+    };
+
+    document.getElementById("unbanBtn").onclick = () => {
+      const account_id = document.getElementById("aid").value.trim();
+      if (!account_id) return alert("Acount_IDを入力してください");
+      postAPI("/api/unban", { account_id });
+    };
+
+    // IP管理
+    document.getElementById("ipbanBtn").onclick = () => {
+      const ip = document.getElementById("ip").value.trim();
+      if (!ip) return alert("IPを入力してください");
+      postAPI("/api/ipban", { ip });
+    };
+
+    document.getElementById("unipbanBtn").onclick = () => {
+      const ip = document.getElementById("ip").value.trim();
+      if (!ip) return alert("IPを入力してください");
+      postAPI("/api/unipban", { ip });
+    };
+
+    // 投稿一覧
+    let allPosts = [];
+
+    async function loadPosts() {
+      const r = await fetch("/api/get");
+      const d = await r.json();
+      allPosts = d.posts || [];
+      renderPosts();
+    }
+
+    function renderPosts() {
+      const q = document.getElementById("search").value.toLowerCase();
+      const tbody = document.querySelector("#postTable tbody");
+      tbody.innerHTML = "";
+
+      const filtered = allPosts.filter(p => {
+        const text = [
+          p.id || "",
+          p.account_id || "",
+          p.trip || "",
+          p.content || "",
+          p.ip || ""
+        ].join(" ").toLowerCase();
+        return !q || text.includes(q);
+      });
+
+      filtered.forEach(p => {
+        const tr = document.createElement("tr");
+        const ts = p.ts ? new Date(p.ts * 1000).toLocaleString() : "";
+        tr.innerHTML = `
+          <td class="mono">${p.id || ""}</td>
+          <td class="mono">${p.account_id || ""}</td>
+          <td>${p.trip || ""}</td>
+          <td>${escapeHtml(p.content || "")}</td>
+          <td class="mono">${p.ip || ""}</td>
+          <td>${ts}</td>
+          <td class="actions">
+            <button data-id="${p.id}">削除</button>
+          </td>
+        `;
+        tr.querySelector("button").onclick = async (e) => {
+          const pid = e.target.getAttribute("data-id");
+          const rr = await fetch("/api/delete_post", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: pid })
+          });
+          const dd = await rr.json();
+          if (!dd.ok) alert(dd.error || "削除エラー");
+          else loadPosts();
+        };
+        tbody.appendChild(tr);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    document.getElementById("postsRefresh").onclick = loadPosts;
+    document.getElementById("search").oninput = renderPosts;
+    document.getElementById("clearSearch").onclick = () => {
+      document.getElementById("search").value = "";
+      renderPosts();
+    };
+
+    // 初回ロード
+    loadPosts();
+  </script>
+</body>
+</html>

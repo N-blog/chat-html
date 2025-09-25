@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>チャットルーム</title>
+  <style>
+    body { font-family: sans-serif; padding: 1rem; }
+    #log { border: 1px solid #ccc; padding: 1rem; height: 300px; overflow-y: scroll; margin-bottom: 1rem; }
+    .msg { margin-bottom: 1rem; border-bottom: 1px dashed #ccc; padding-bottom: 0.5rem; }
+    input, button { padding: 0.5rem; width: 100%; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>チャットルーム</h1>
+  <div>あなたの表示名（Trip）: <span id="tripDisplay"></span></div>
+  <div id="log"></div>
+  <input id="content" placeholder="メッセージを入力" />
+  <button id="sendBtn">送信</button>
+  <button id="exitBtn">退室する</button>
+
+  <script>
+    function getCookie(name) {
+      const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
+      return match ? decodeURIComponent(match[2]) : null;
+    }
+
+    const account_id = getCookie("Acount_ID") || localStorage.getItem("Acount_ID");
+    const trip = getCookie("Trip") || localStorage.getItem("Trip") || "名無し";
+    document.getElementById("tripDisplay").textContent = trip;
+
+    async function loadMessages() {
+      const res = await fetch("/api/get");
+      const data = await res.json();
+      const log = document.getElementById("log");
+      log.innerHTML = "";
+      data.posts.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "msg";
+        div.innerHTML = `<strong>${p.trip || "名無し"}</strong>: ${p.content}<br><small>${new Date(p.ts * 1000).toLocaleString()}</small>`;
+        log.appendChild(div);
+      });
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const content = document.getElementById("content").value.trim();
+      if (!content) return;
+      const res = await fetch("/api/post", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account_id, trip, content })
+      });
+      const result = await res.json();
+      if (!result.ok) {
+        alert(result.error || "送信エラー");
+        return;
+      }
+      document.getElementById("content").value = "";
+      await loadMessages();
+    }
+
+    document.getElementById("sendBtn").onclick = sendMessage;
+    document.getElementById("exitBtn").onclick = () => {
+      document.cookie = "Trip=0;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/";
+      localStorage.removeItem("Trip");
+      alert("退室しました");
+      location.href = "/mp";
+    };
+
+    setInterval(loadMessages, 2000);
+    loadMessages();
+  </script>
+</body>
+</html>
